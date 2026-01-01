@@ -11,9 +11,9 @@
 set -e
 
 # Configuration - UPDATE THESE VALUES
-RESOURCE_GROUP="brag-doc-rg"
-LOCATION="eastus"
-ACR_NAME="bragdocacr"  # Must be globally unique, alphanumeric only
+RESOURCE_GROUP="brag_doc_canada_central"
+LOCATION="CanadaCentral"
+ACR_NAME="bragdocacr"
 CONTAINER_NAME="brag-doc-bot"
 ACI_NAME="brag-doc-bot-aci"
 IMAGE_NAME="brag-doc-bot"
@@ -37,10 +37,6 @@ az account show &> /dev/null || {
 
 echo "✅ Logged in to Azure"
 
-# Create resource group
-echo "📦 Creating resource group: $RESOURCE_GROUP..."
-az group create --name $RESOURCE_GROUP --location $LOCATION
-
 # Create Azure Container Registry
 echo "📦 Creating Azure Container Registry: $ACR_NAME..."
 az acr create \
@@ -61,23 +57,15 @@ ACR_LOGIN_SERVER=$(az acr show --name $ACR_NAME --query "loginServer" -o tsv)
 
 echo "✅ ACR Login Server: $ACR_LOGIN_SERVER"
 
-# Build Docker image
-echo "🐳 Building Docker image..."
-docker build -t $IMAGE_NAME:$IMAGE_TAG .
+# Build Docker image using Azure Container Registry (cloud build)
+echo "🐳 Building Docker image in Azure (no local Docker required)..."
+az acr build \
+    --registry $ACR_NAME \
+    --image $IMAGE_NAME:$IMAGE_TAG \
+    --file Dockerfile \
+    .
 
-# Tag image for ACR
-echo "🏷️  Tagging image for ACR..."
-docker tag $IMAGE_NAME:$IMAGE_TAG $ACR_LOGIN_SERVER/$IMAGE_NAME:$IMAGE_TAG
-
-# Login to ACR
-echo "🔐 Logging in to ACR..."
-az acr login --name $ACR_NAME
-
-# Push image to ACR
-echo "⬆️  Pushing image to ACR..."
-docker push $ACR_LOGIN_SERVER/$IMAGE_NAME:$IMAGE_TAG
-
-echo "✅ Image pushed successfully"
+echo "✅ Image built and pushed successfully"
 
 # Create .env file check
 if [ ! -f .env ]; then
@@ -97,6 +85,7 @@ az container create \
     --registry-login-server $ACR_LOGIN_SERVER \
     --registry-username $ACR_USERNAME \
     --registry-password $ACR_PASSWORD \
+    --os-type Linux \
     --cpu 1 \
     --memory 1 \
     --restart-policy Always \

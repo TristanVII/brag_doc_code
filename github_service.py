@@ -14,14 +14,15 @@ class GitHubService:
         self.github = Github(config.GITHUB_TOKEN)
         self.repo = self.github.get_repo(config.GITHUB_REPO)
     
-    def save_daily_entry(self, date: datetime, content: str, question: str) -> bool:
+    def save_daily_entry(self, date: datetime, content: str, question: str, ai_summary: str = None) -> bool:
         """
         Save a daily brag document entry to GitHub.
         
         Args:
             date: The date of the entry
-            content: The user's response
+            content: The user's original response
             question: The question that was asked
+            ai_summary: The AI-formatted version of the response
             
         Returns:
             bool: True if successful, False otherwise
@@ -40,6 +41,10 @@ class GitHubService:
                 "response": content,
                 "type": "daily"
             }
+            
+            # Add AI summary if provided
+            if ai_summary:
+                entry_data["ai_response_summary"] = ai_summary
             
             entry_json = json.dumps(entry_data, indent=2)
             
@@ -70,13 +75,14 @@ class GitHubService:
             logger.error(f"Failed to save daily entry: {e}")
             return False
     
-    def save_monthly_entry(self, date: datetime, content: str) -> bool:
+    def save_monthly_entry(self, date: datetime, content: str, ai_summary: str = None) -> bool:
         """
         Save a monthly reflection entry to GitHub.
         
         Args:
             date: The date of the entry
-            content: The user's monthly reflection response
+            content: The user's original monthly reflection response
+            ai_summary: The AI-formatted version of the response
             
         Returns:
             bool: True if successful, False otherwise
@@ -97,6 +103,10 @@ class GitHubService:
                 "response": content,
                 "type": "monthly_reflection"
             }
+            
+            # Add AI summary if provided
+            if ai_summary:
+                entry_data["ai_response_summary"] = ai_summary
             
             entry_json = json.dumps(entry_data, indent=2)
             
@@ -229,3 +239,40 @@ class GitHubService:
         except Exception as e:
             logger.error(f"Failed to retrieve monthly reflection: {e}")
             return None
+    
+    def save_questions_log(self, log_content: str) -> bool:
+        """
+        Save the questions log file to GitHub.
+        
+        Args:
+            log_content: The content of the questions log file
+            
+        Returns:
+            bool: True if successful, False otherwise
+        """
+        try:
+            file_path = "questions_log.txt"
+            
+            # Try to update existing file or create new one
+            try:
+                existing_file = self.repo.get_contents(file_path)
+                self.repo.update_file(
+                    path=file_path,
+                    message="Update questions log",
+                    content=log_content,
+                    sha=existing_file.sha
+                )
+                logger.info(f"Updated questions log: {file_path}")
+            except GithubException:
+                self.repo.create_file(
+                    path=file_path,
+                    message="Add questions log",
+                    content=log_content
+                )
+                logger.info(f"Created questions log: {file_path}")
+            
+            return True
+            
+        except Exception as e:
+            logger.error(f"Failed to save questions log: {e}")
+            return False

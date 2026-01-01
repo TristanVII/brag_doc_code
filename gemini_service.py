@@ -11,7 +11,7 @@ class GeminiService:
     
     def __init__(self):
         self.client = genai.Client(api_key=config.GEMINI_API_KEY)
-        self.model_name = 'gemini-2.0-flash-exp'
+        self.model_name = 'gemini-2.5-flash-lite'
     
     def format_daily_entry(self, raw_text: str) -> str:
         """

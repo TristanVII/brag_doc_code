@@ -2,8 +2,10 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 import logging
 from datetime import datetime
+from pathlib import Path
 import discord
 import config
+from log_utils import read_last_month_from_log, append_to_log
 
 logger = logging.getLogger(__name__)
 
@@ -15,10 +17,15 @@ class BragDocScheduler:
         self.bot = bot
         self.scheduler = AsyncIOScheduler(timezone=config.TIMEZONE)
         self.daily_question_index = 0
+        self.log_file = Path("questions_log.txt")
+        self.last_month = None
     
     async def start(self):
         """Start the scheduler with daily and monthly jobs."""
         try:
+            # Read the log file to determine the last month
+            self.last_month = read_last_month_from_log(self.log_file, debug=False)
+            
             # Daily prompt at 5 PM (or configured time)
             self.scheduler.add_job(
                 self.send_daily_prompt,
@@ -49,6 +56,7 @@ class BragDocScheduler:
             self.scheduler.start()
             logger.info(f"Scheduler started. Daily prompts at {config.DAILY_PROMPT_HOUR}:{config.DAILY_PROMPT_MINUTE:02d} {config.TIMEZONE}")
             logger.info(f"Monthly prompts on 1st of each month at {config.DAILY_PROMPT_HOUR}:{config.DAILY_PROMPT_MINUTE:02d} {config.TIMEZONE}")
+            logger.info(f"Last month from log: {self.last_month}")
             
         except Exception as e:
             logger.error(f"Failed to start scheduler: {e}")
@@ -59,6 +67,22 @@ class BragDocScheduler:
         if self.scheduler.running:
             self.scheduler.shutdown()
             logger.info("Scheduler stopped")
+    
+    def _append_to_log(self, date: datetime):
+        """Append a date entry to the log file and push to GitHub."""
+        # Use shared function to append to log
+        if append_to_log(self.log_file, date, debug=False):
+            # Push log file to GitHub
+            try:
+                with open(self.log_file, 'r') as f:
+                    log_content = f.read()
+                
+                # Get github service from message handler
+                if hasattr(self.bot.message_handler, 'github_service'):
+                    self.bot.message_handler.github_service.save_questions_log(log_content)
+                    logger.info("Pushed questions log to GitHub")
+            except Exception as e:
+                logger.error(f"Failed to push log to GitHub: {e}")
     
     async def send_daily_prompt(self):
         """Send the daily brag document prompt to the user."""
@@ -77,6 +101,11 @@ class BragDocScheduler:
             try:
                 await user.send(question)
                 logger.info(f"Sent daily prompt to user {config.DISCORD_USER_ID}")
+                
+                # Log this prompt and update last month
+                current_date = datetime.now(config.TIMEZONE)
+                self._append_to_log(current_date)
+                self.last_month = current_date.strftime('%Y-%m')
                 
                 # Mark that we're waiting for a response
                 self.bot.message_handler.set_waiting_for_daily(config.DISCORD_USER_ID, question)
@@ -102,6 +131,11 @@ class BragDocScheduler:
             try:
                 await user.send(config.MONTHLY_QUESTIONS)
                 logger.info(f"Sent monthly prompt to user {config.DISCORD_USER_ID}")
+                
+                # Log this prompt and update last month
+                current_date = datetime.now(config.TIMEZONE)
+                self._append_to_log(current_date)
+                self.last_month = current_date.strftime('%Y-%m')
                 
                 # Mark that we're waiting for a monthly response
                 self.bot.message_handler.set_waiting_for_monthly(config.DISCORD_USER_ID)

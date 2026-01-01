@@ -15,14 +15,15 @@ class LocalGitHubService:
         self.base_path.mkdir(exist_ok=True)
         logger.info(f"LocalGitHubService initialized with base path: {self.base_path}")
     
-    def save_daily_entry(self, date: datetime, content: str, question: str) -> bool:
+    def save_daily_entry(self, date: datetime, content: str, question: str, ai_summary: str = None) -> bool:
         """
         Save a daily brag document entry locally.
         
         Args:
             date: The date of the entry
-            content: The user's response
+            content: The user's original response
             question: The question that was asked
+            ai_summary: The AI-formatted version of the response
             
         Returns:
             bool: True if successful, False otherwise
@@ -46,6 +47,10 @@ class LocalGitHubService:
                 "type": "daily"
             }
             
+            # Add AI summary if provided
+            if ai_summary:
+                entry_data["ai_response_summary"] = ai_summary
+            
             # Save to file
             with open(file_path, 'w') as f:
                 json.dump(entry_data, f, indent=2)
@@ -57,13 +62,14 @@ class LocalGitHubService:
             logger.error(f"Failed to save daily entry locally: {e}")
             return False
     
-    def save_monthly_entry(self, date: datetime, content: str) -> bool:
+    def save_monthly_entry(self, date: datetime, content: str, ai_summary: str = None) -> bool:
         """
         Save a monthly reflection entry locally.
         
         Args:
             date: The date of the entry
-            content: The user's monthly reflection response
+            content: The user's original monthly reflection response
+            ai_summary: The AI-formatted version of the response
             
         Returns:
             bool: True if successful, False otherwise
@@ -88,6 +94,10 @@ class LocalGitHubService:
                 "response": content,
                 "type": "monthly_reflection"
             }
+            
+            # Add AI summary if provided
+            if ai_summary:
+                entry_data["ai_response_summary"] = ai_summary
             
             # Save to file
             with open(file_path, 'w') as f:

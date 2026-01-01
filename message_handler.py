@@ -94,12 +94,13 @@ class MessageHandler:
             logger.info("Formatting daily entry with Gemini...")
             formatted_content = self.gemini_service.format_daily_entry(content)
             
-            # Save to GitHub
+            # Save to GitHub (both original and AI-formatted)
             logger.info("Saving to GitHub...")
             success = self.github_service.save_daily_entry(
                 date=timestamp,
-                content=formatted_content,
-                question=question
+                content=content,  # Original response
+                question=question,
+                ai_summary=formatted_content  # AI-formatted version
             )
             
             if success:
@@ -119,11 +120,12 @@ class MessageHandler:
             logger.info("Formatting monthly reflection with Gemini...")
             formatted_content = self.gemini_service.format_monthly_reflection(content)
             
-            # Save to GitHub
+            # Save to GitHub (both original and AI-formatted)
             logger.info("Saving monthly reflection to GitHub...")
             success = self.github_service.save_monthly_entry(
                 date=timestamp,
-                content=formatted_content
+                content=content,  # Original response
+                ai_summary=formatted_content  # AI-formatted version
             )
             
             if not success:

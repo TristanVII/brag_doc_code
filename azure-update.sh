@@ -6,8 +6,10 @@
 set -e
 
 # Configuration - should match azure-deploy.sh
-RESOURCE_GROUP="brag-doc-rg"
+RESOURCE_GROUP="brag_doc_canada_central"
+LOCATION="CanadaCentral"
 ACR_NAME="bragdocacr"
+CONTAINER_NAME="brag-doc-bot"
 ACI_NAME="brag-doc-bot-aci"
 IMAGE_NAME="brag-doc-bot"
 IMAGE_TAG="latest"
@@ -17,17 +19,13 @@ echo "🔄 Updating Brag Document Bot..."
 # Get ACR login server
 ACR_LOGIN_SERVER=$(az acr show --name $ACR_NAME --query "loginServer" -o tsv)
 
-# Build new image
-echo "🐳 Building updated Docker image..."
-docker build -t $IMAGE_NAME:$IMAGE_TAG .
-
-# Tag for ACR
-docker tag $IMAGE_NAME:$IMAGE_TAG $ACR_LOGIN_SERVER/$IMAGE_NAME:$IMAGE_TAG
-
-# Login and push
-echo "⬆️  Pushing to ACR..."
-az acr login --name $ACR_NAME
-docker push $ACR_LOGIN_SERVER/$IMAGE_NAME:$IMAGE_TAG
+# Build new image using Azure Container Registry (cloud build)
+echo "🐳 Building updated Docker image in Azure..."
+az acr build \
+    --registry $ACR_NAME \
+    --image $IMAGE_NAME:$IMAGE_TAG \
+    --file Dockerfile \
+    .
 
 # Delete existing container
 echo "🗑️  Removing old container..."
@@ -48,6 +46,7 @@ az container create \
     --registry-login-server $ACR_LOGIN_SERVER \
     --registry-username $(az acr credential show --name $ACR_NAME --query "username" -o tsv) \
     --registry-password $(az acr credential show --name $ACR_NAME --query "passwords[0].value" -o tsv) \
+    --os-type Linux \
     --cpu 1 \
     --memory 1 \
     --restart-policy Always \

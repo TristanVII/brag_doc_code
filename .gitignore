@@ -38,6 +38,10 @@ env/
 *.log
 logs/
 
+# Debug mode files
+fake_github/
+questions_debug_log.txt
+
 # OS
 .DS_Store
 Thumbs.db

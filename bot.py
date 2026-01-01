@@ -1,7 +1,6 @@
 import discord
 from discord.ext import commands
 import logging
-from datetime import datetime
 import argparse
 import config
 from message_handler import MessageHandler
@@ -14,7 +13,7 @@ logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler('bot.log'),
+        logging.FileHandler('logs/bot.log'),
         logging.StreamHandler()
     ]
 )
@@ -62,6 +61,9 @@ class BragDocBot(commands.Bot):
             logger.info('[DEBUG] Bot is ready! Send any message to trigger a prompt.')
         else:
             logger.info('Bot is ready!')
+        
+        user = await self.fetch_user(config.DISCORD_USER_ID)
+        await user.send(content="Bot is ready!")
     
     async def on_message(self, message: discord.Message):
         """Handle incoming messages."""
@@ -79,10 +81,32 @@ class BragDocBot(commands.Bot):
         
         # Check if we're waiting for a response
         if not self.message_handler.is_waiting_for_response(message.author.id):
-            # In debug mode, any input triggers the next prompt
-            if self.debug and isinstance(self.scheduler, DebugScheduler):
-                await self.scheduler.trigger_next_prompt()
+            # In debug mode, handle keywords
+            message_lower = message.content.strip().lower()
+            if message_lower == 'force_daily':
+                await self.scheduler.send_daily_prompt()
                 return
+            if self.debug and isinstance(self.scheduler, DebugScheduler):
+                
+                # Handle ping command
+                if message_lower == "ping":
+                    await message.channel.send("pong")
+                    return
+                
+                # Handle daily command
+                elif message_lower == "daily":
+                    await self.scheduler.send_daily_prompt()
+                    return
+                
+                # Handle monthly command
+                elif message_lower == "monthly":
+                    await self.scheduler.send_monthly_prompt()
+                    return
+                
+                # Any other input triggers the next prompt (alternating)
+                else:
+                    await self.scheduler.trigger_next_prompt()
+                    return
             
             # Not waiting for a response in normal mode
             await message.channel.send(

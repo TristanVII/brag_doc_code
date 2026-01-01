@@ -1,6 +1,9 @@
 import logging
 import discord
 import config
+from datetime import datetime
+from pathlib import Path
+from log_utils import read_last_month_from_log, append_to_log
 
 logger = logging.getLogger(__name__)
 
@@ -10,29 +13,76 @@ class DebugScheduler:
     
     def __init__(self, bot):
         self.bot = bot
-        self.prompt_type = 'daily'  # Start with daily, alternate on each trigger
         self.daily_question_index = 0
+        self.log_file = Path("questions_debug_log.txt")
+        self.last_month = None  # Will be set from log file
         
     async def start(self):
         """Start the debug scheduler (no-op since it's triggered manually)."""
-        logger.info("[DEBUG] Debug scheduler started - prompts will be sent on any user input")
+        # Read the log file to determine the last month
+        self.last_month = read_last_month_from_log(self.log_file, debug=True)
+        logger.info(f"[DEBUG] Debug scheduler started - last month in log: {self.last_month}")
     
-    async def stop(self):
-        """Stop the scheduler (no-op)."""
-        logger.info("[DEBUG] Debug scheduler stopped")
+    def _read_last_month_from_log(self):
+        """Read the log file and set the last month from the most recent entry."""
+        try:
+            if self.log_file.exists():
+                with open(self.log_file, 'r') as f:
+                    lines = f.readlines()
+                    if lines:
+                        # Get the last line and extract the month
+                        last_entry = lines[-1].strip()
+                        if last_entry:
+                            # Format is YYYY-MM-DD
+                            year_month = last_entry[:7]  # YYYY-MM
+                            self.last_month = year_month
+                            logger.info(f"[DEBUG] Loaded last month from log: {self.last_month}")
+                        else:
+                            logger.info("[DEBUG] Log file is empty")
+                    else:
+                        logger.info("[DEBUG] Log file is empty")
+            else:
+                logger.info(f"[DEBUG] Log file doesn't exist yet: {self.log_file}")
+        except Exception as e:
+            logger.error(f"[DEBUG] Error reading log file: {e}")
+    
+    def _append_to_log(self, date: datetime):
+        """Append a date entry to the log file."""
+        try:
+            date_str = date.strftime('%Y-%m-%d')
+            with open(self.log_file, 'a') as f:
+                f.write(f"{date_str}\n")
+            logger.info(f"[DEBUG] Logged prompt date: {date_str}")
+        except Exception as e:
+            logger.error(f"[DEBUG] Error writing to log file: {e}")
+    
+    def _should_send_monthly(self) -> bool:
+        """Check if we should send a monthly prompt (month changed)."""
+        current_date = datetime.now(config.TIMEZONE)
+        current_month = current_date.strftime('%Y-%m')
+        
+        # If we have no last month record, don't send monthly yet
+        if self.last_month is None:
+            return False
+        
+        # If month changed, send monthly
+        if current_month != self.last_month:
+            logger.info(f"[DEBUG] Month changed from {self.last_month} to {current_month}, sending monthly prompt")
+            return True
+        
+        return False
     
     async def trigger_next_prompt(self):
         """
-        Trigger the next prompt (alternates between daily and monthly).
+        Trigger the next prompt (daily by default, monthly if month changed).
         Called when the bot receives any message from the user.
         """
         try:
-            if self.prompt_type == 'daily':
-                await self.send_daily_prompt()
-                self.prompt_type = 'monthly'  # Next time send monthly
-            else:
+            # Check if we should send monthly prompt (month changed)
+            if self._should_send_monthly():
                 await self.send_monthly_prompt()
-                self.prompt_type = 'daily'  # Next time send daily
+            else:
+                await self.send_daily_prompt()
                 
         except Exception as e:
             logger.error(f"[DEBUG] Error triggering prompt: {e}")
@@ -54,6 +104,11 @@ class DebugScheduler:
             try:
                 await user.send(f"[DEBUG MODE] {question}")
                 logger.info(f"[DEBUG] Sent daily prompt to user {config.DISCORD_USER_ID}")
+                
+                # Log this prompt and update last month
+                current_date = datetime.now(config.TIMEZONE)
+                append_to_log(self.log_file, current_date, debug=True)
+                self.last_month = current_date.strftime('%Y-%m')
                 
                 # Mark that we're waiting for a response
                 self.bot.message_handler.set_waiting_for_daily(config.DISCORD_USER_ID, question)
@@ -79,6 +134,11 @@ class DebugScheduler:
             try:
                 await user.send(f"[DEBUG MODE] {config.MONTHLY_QUESTIONS}")
                 logger.info(f"[DEBUG] Sent monthly prompt to user {config.DISCORD_USER_ID}")
+                
+                # Log this prompt and update last month
+                current_date = datetime.now(config.TIMEZONE)
+                append_to_log(self.log_file, current_date, debug=True)
+                self.last_month = current_date.strftime('%Y-%m')
                 
                 # Mark that we're waiting for a monthly response
                 self.bot.message_handler.set_waiting_for_monthly(config.DISCORD_USER_ID)
