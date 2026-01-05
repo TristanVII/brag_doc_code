@@ -90,6 +90,12 @@ class MessageHandler:
     async def _process_daily_response(self, content: str, question: str, timestamp: datetime) -> tuple[bool, str]:
         """Process a daily brag document entry."""
         try:
+            # Check if user wants to skip this entry
+            if content.strip().upper() == "SKIP":
+                date_str = timestamp.strftime('%B %d, %Y')
+                logger.info(f"User skipped daily entry for {date_str}")
+                return True, f"⏭️ {date_str} was skipped."
+            
             # Format the entry with Gemini AI
             logger.info("Formatting daily entry with Gemini...")
             formatted_content = self.gemini_service.format_daily_entry(content)

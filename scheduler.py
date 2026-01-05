@@ -87,6 +87,12 @@ class BragDocScheduler:
     async def send_daily_prompt(self):
         """Send the daily brag document prompt to the user."""
         try:
+            # Skip daily prompt on the 1st of the month (monthly prompt takes precedence)
+            current_date = datetime.now(config.TIMEZONE)
+            if current_date.day == 1:
+                logger.info("Skipping daily prompt on 1st of month - monthly prompt takes precedence")
+                return
+            
             # Get the target user
             user = await self.bot.fetch_user(config.DISCORD_USER_ID)
             if not user:
